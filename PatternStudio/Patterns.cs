@@ -20,7 +20,7 @@ static class Compat
         (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
-/// <summary>图案种类（合并自 PAT_gen_V12.exe 与 Project1.exe 的逆向结果，含扩展）。</summary>
+/// <summary>图案种类（含标准图案、重载画面、Gamma 调试与标识图片等）。</summary>
 public enum PatKind
 {
     ColorBarH,      // Color Bar H
