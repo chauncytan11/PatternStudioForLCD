@@ -1,0 +1,23 @@
+# Build output
+bin/
+obj/
+.vs/
+OUT/
+OUT_NET45/
+发布_单文件版/
+dist/
+*.user
+*.suo
+*.cache
+
+# Runtime generated settings
+*.presets.json
+presets.json
+
+# OS / editor
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+
+# Note: prebuilt executables are distributed via binaries/*.b64 and GitHub Releases

@@ -1,0 +1,58 @@
+name: Build and Release exes
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore app icon
+        run: python scripts/restore-binaries.py
+
+      - name: Build .NET 8 single-file exe
+        run: >
+          dotnet publish PatternStudio/PatternStudio.csproj -c Release
+          -r win-x64 --self-contained false
+          -p:PublishSingleFile=true -o out/net8
+
+      - name: Build .NET Framework 4.5 exe
+        run: >
+          dotnet build PatternStudio.Net45/PatternStudio.Net45.csproj -c Release
+          -o out/net45
+
+      - name: Prepare release assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Copy-Item out/net8/PatternStudio.exe release/PatternStudio_net8.exe -Force
+          Copy-Item out/net45/PatternStudio.exe release/PatternStudio_net45.exe -Force
+          if (Test-Path out/net45/PatternStudio.exe.config) {
+            Copy-Item out/net45/PatternStudio.exe.config release/PatternStudio_net45.exe.config -Force
+          }
+          Get-ChildItem release | Select-Object Name, Length
+
+      - name: Publish GitHub Release v1.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $notes = "由 GitHub Actions 从源码自动构建：.NET 8 与 .NET Framework 4.5 两个预编译单文件 exe。AI 编写，详见 README 中的免责协议与 MIT 开源协议。"
+          if (gh release view v1.0.0 2>$null) {
+            gh release upload v1.0.0 release/* --clobber
+          } else {
+            gh release create v1.0.0 release/* --title "Pattern Studio v1.0.0" --notes $notes
+          }

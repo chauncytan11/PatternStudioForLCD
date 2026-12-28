@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PatternStudio</AssemblyName>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyTitle>Pattern Studio</AssemblyTitle>
+    <Product>Pattern Studio</Product>
+    <Company>ChauncyTan</Company>
+    <Authors>ChauncyTan</Authors>
+    <Copyright>© 2026 ChauncyTan. All rights reserved.</Copyright>
+    <Description>显示模组测试图案生成工具（PAT_gen_V12 + Project1 REA 合并重构版）</Description>
+    <Version>1.0.0</Version>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+</Project>
