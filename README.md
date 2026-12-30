@@ -36,15 +36,17 @@ LCD 显示模组图案生成与调试工具，采用 C# WinForms 编写，输出
 仓库通过 GitHub Actions 从源码自动编译 .NET 8 与 .NET Framework 4.5 两个版本，并发布到 Releases：
 
 - 最新下载页：<https://github.com/chauncytan11/PatternStudioForLCD/releases/latest>
-- 直接下载（v1.0.0）：
-  - [PatternStudio_net8.exe](https://github.com/chauncytan11/PatternStudioForLCD/releases/download/v1.0.0/PatternStudio_net8.exe)
-  - [PatternStudio_net45.exe](https://github.com/chauncytan11/PatternStudioForLCD/releases/download/v1.0.0/PatternStudio_net45.exe)
-  - [PatternStudio_net45.exe.config](https://github.com/chauncytan11/PatternStudioForLCD/releases/download/v1.0.0/PatternStudio_net45.exe.config)
+- 直接下载（v1.1.0）：
+  - [PatternStudio_net8.exe](https://github.com/chauncytan11/PatternStudioForLCD/releases/download/v1.1.0/PatternStudio_net8.exe)
+  - [PatternStudio_net45.exe](https://github.com/chauncytan11/PatternStudioForLCD/releases/download/v1.1.0/PatternStudio_net45.exe)
+  - [PatternStudio_net45.exe.config](https://github.com/chauncytan11/PatternStudioForLCD/releases/download/v1.1.0/PatternStudio_net45.exe.config)
 
 | 版本 | 文件 | 大小 | 运行环境 | 说明 |
 | --- | --- | --- | --- | --- |
-| .NET 8 | `PatternStudio_net8.exe` | 约 266 KB | Windows x64 + .NET 8 Desktop Runtime | 框架依赖单文件，dll/deps/runtimeconfig 全内嵌，无需附带 dll 或 json |
-| .NET Framework 4.5 | `PatternStudio_net45.exe` + `.config` | 约 106 KB | Windows + .NET Framework 4.5+（Win7 需先安装） | 零 dll 依赖单 exe，兼容旧工控机 |
+| .NET 8 | `PatternStudio_net8.exe` | 约 264 KB | Windows x64 + .NET 8 Desktop Runtime | 框架依赖单文件，dll/deps/runtimeconfig 全内嵌，无需附带 dll 或 json |
+| .NET Framework 4.5 | `PatternStudio_net45.exe` + `.config` | 约 108 KB | Windows + .NET Framework 4.5+（Win7 需先安装） | 零 dll 依赖单 exe，兼容旧工控机 |
+
+> v1.1.0 已适配 Windows 桌面 125% / 150% / 200% 高 DPI 缩放，详见 [v1.1.0 发布说明](docs/RELEASE_NOTES_v1.1.0.md)。
 
 如需本地还原程序图标 `app.ico`（供源码工程编译使用）：
 
@@ -66,6 +68,7 @@ PatternStudioForLCD/
 ├── PatternStudio.sln                  # Visual Studio 解决方案（含两个工程）
 ├── PatternStudio/                     # .NET 8 WinForms 主工程
 │   ├── PatternStudio.csproj
+│   ├── Dpi.cs                         # 96 DPI 基准统一缩放层与 WM_DPICHANGED 支持
 │   ├── Program.cs                     # 入口与隐藏 CLI 自检接口
 │   ├── MainForm.cs                    # 主窗体、四页签、主题与布局
 │   ├── Patterns.cs                    # 图案生成核心、固定灰阶、标识图片生成
@@ -78,7 +81,8 @@ PatternStudioForLCD/
 │   ├── PatternStudio.Net45.csproj     # 链接主工程同一套 *.cs 源码
 │   └── Polyfill.cs                    # ValueTuple / TupleElementNames 等兼容层
 ├── docs/
-│   └── PatternStudio_UI设计规格.md     # 纯界面设计规则（下一个软件的设计输入）
+│   ├── PatternStudio_UI设计规格.md     # 纯界面设计规则（下一个软件的设计输入）
+│   └── RELEASE_NOTES_v1.1.0.md        # v1.1.0 高 DPI 适配发布说明
 ├── binaries/                          # 图标的 base64 文本（预编译 exe 见 Releases）
 │   └── app.ico.b64
 ├── scripts/
@@ -97,7 +101,7 @@ PatternStudioForLCD/
 dotnet publish PatternStudio/PatternStudio.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o OUT
 ```
 
-产物仅 `OUT\PatternStudio.exe`（约 266 KB，无外部 dll/json）。如需免装 .NET 8 的完全自包含版本，把参数改为 `-r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true`（约 66 MB）。
+产物仅 `OUT\PatternStudio.exe`（约 264 KB，无外部 dll/json）。如需免装 .NET 8 的完全自包含版本，把参数改为 `-r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true`（约 66 MB）。
 
 ### .NET Framework 4.5 版（零 dll 单 exe）
 
@@ -124,9 +128,17 @@ msbuild PatternStudio.Net45/PatternStudio.Net45.csproj /p:Configuration=Release
 
 ---
 
+## 高 DPI 适配（v1.1.0）
+
+界面所有像素几何以 96 DPI 为设计基准统一缩放，并关闭 WinForms 自动缩放避免二次放大；.NET 8 版声明 `PerMonitorV2`，支持运行时跨屏 / 修改系统缩放比例自动重排。在 100% / 125% / 150% / 200% 桌面缩放下标签与输入框、按钮文字、数值输入均无重叠或裁剪，且图案算法与 BMP 输出像素完全不受桌面缩放影响。.NET Framework 4.5 版共享同一套源码，由 Windows 统一位图缩放，不会重复放大。
+
+完整改动与验证结果见 [docs/RELEASE_NOTES_v1.1.0.md](docs/RELEASE_NOTES_v1.1.0.md)。
+
+---
+
 ## 作者与说明
 
 - 作者 / 仓库所有者：ChauncyTan（<https://github.com/chauncytan11>）
 - 代码与文档生成方式：AI 辅助编写（WorkBuddy / Tencent Hunyuan Hy）
-- 版本：1.0.0.0
+- 版本：1.1.0.0
 - 如有问题或改进建议，欢迎提交 Issue 或 Pull Request。

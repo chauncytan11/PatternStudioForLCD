@@ -4,6 +4,8 @@ obj/
 .vs/
 OUT/
 OUT_NET45/
+out/
+release/
 发布_单文件版/
 dist/
 *.user

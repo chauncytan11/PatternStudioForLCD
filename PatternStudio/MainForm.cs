@@ -6,6 +6,8 @@ namespace PatternStudio;
 
 public class MainForm : Form
 {
+    float _layoutScale = 1f;   // 构建布局时的 DPI 缩放系数，供运行时 DPI 变化重排
+
     // ---- 顶部栏 ----
     SmoothPanel _topBar;
     Label _title;
@@ -101,8 +103,14 @@ public class MainForm : Form
     {
         Text = "Pattern Studio";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-        MinimumSize = new Size(900, 880);
-        Size = new Size(1250, 890);
+        AutoScaleMode = AutoScaleMode.None;
+        Dpi.Refresh();
+        _layoutScale = Dpi.Factor;
+        var work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, int.MaxValue, int.MaxValue);
+        int maxW = Math.Max(Dpi.S(700), work.Width - Dpi.S(40));
+        int maxH = Math.Max(Dpi.S(680), work.Height - Dpi.S(40));
+        MinimumSize = new Size(Math.Min(Dpi.S(900), maxW), Math.Min(Dpi.S(880), maxH));
+        Size = new Size(Math.Min(Dpi.S(1250), maxW), Math.Min(Dpi.S(890), maxH));
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Microsoft YaHei UI", 9.5f);
 
@@ -127,40 +135,90 @@ public class MainForm : Form
         DoLayout();
     }
 
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_DPICHANGED = 0x02E0;
+        if (m.Msg == WM_DPICHANGED)
+        {
+            var prevSize = Size;
+            base.WndProc(ref m);
+            int dpi = m.WParam.ToInt32() & 0xFFFF;
+            Dpi.Set(dpi);
+            float ratio = Dpi.Factor / _layoutScale;
+            if (Math.Abs(ratio - 1f) > 0.001f)
+            {
+                _layoutScale = Dpi.Factor;
+                MinimumSize = new Size(Dpi.S(900), Dpi.S(880));
+                var work = Screen.FromHandle(Handle).WorkingArea;
+                int maxW = Math.Max(Dpi.S(700), work.Width - Dpi.S(40));
+                int maxH = Math.Max(Dpi.S(680), work.Height - Dpi.S(40));
+                MinimumSize = new Size(Math.Min(MinimumSize.Width, maxW), Math.Min(MinimumSize.Height, maxH));
+                Size = new Size(
+                    Math.Min(maxW, Math.Max(MinimumSize.Width, (int)Math.Round(prevSize.Width * ratio))),
+                    Math.Min(maxH, Math.Max(MinimumSize.Height, (int)Math.Round(prevSize.Height * ratio))));
+                ScaleControls(this, ratio);
+                DoLayout();
+                ApplyTheme();
+                Invalidate(true);
+            }
+            return;
+        }
+        base.WndProc(ref m);
+    }
+
+    static void ScaleControls(Control parent, float ratio)
+    {
+        if (parent is RoundedNumericHost) return;
+        foreach (Control c in parent.Controls)
+        {
+            if (c is PaintedButtonHost host)
+                foreach (var it in host.Items)
+                    it.Rect = Dpi.Scale(it.Rect, ratio);
+            c.Bounds = Dpi.Scale(c.Bounds, ratio);
+            ScaleControls(c, ratio);
+        }
+    }
+
     void DoLayout()
     {
         if (_topBar == null || _leftPanel == null || _previewPanel == null || _bottomBar == null) return;
         int cw = ClientSize.Width, ch = ClientSize.Height;
-        _topBar.Bounds = new Rectangle(12, 10, Math.Max(200, cw - 24), 56);
+        _topBar.Bounds = new Rectangle(Dpi.S(12), Dpi.S(10), Math.Max(Dpi.S(200), cw - Dpi.S(24)), Dpi.S(56));
 
-        int top = 74, bottomH = 56, gap = 10;
-        int panelH = Math.Max(400, ch - top - bottomH - gap * 2);
-        _leftPanel.Bounds = new Rectangle(12, top, 330, panelH);
-        _previewPanel.Bounds = new Rectangle(354, top, Math.Max(200, cw - 366), panelH);
-        _bottomBar.Bounds = new Rectangle(12, ch - bottomH - gap, Math.Max(200, cw - 24), bottomH);
+        int top = Dpi.S(74), bottomH = Dpi.S(56), gap = Dpi.S(10);
+        int panelH = Math.Max(Dpi.S(400), ch - top - bottomH - gap * 2);
+        _leftPanel.Bounds = new Rectangle(Dpi.S(12), top, Dpi.S(330), panelH);
+        _previewPanel.Bounds = new Rectangle(Dpi.S(354), top, Math.Max(Dpi.S(200), cw - Dpi.S(366)), panelH);
+        _bottomBar.Bounds = new Rectangle(Dpi.S(12), ch - bottomH - gap, Math.Max(Dpi.S(200), cw - Dpi.S(24)), bottomH);
 
-        _pageStd.Height = panelH - 150;
-        _pageFlk.Height = panelH - 150;
+        // 锚定控件在 WM_DPICHANGED 后可能已被 WinForms 缩放一次，显式重排防止二次放大
+        _topBtns.Bounds = new Rectangle(Dpi.S(235), Dpi.S(8),
+            Math.Max(Dpi.S(200), _topBar.Width - Dpi.S(269)), Dpi.S(40));
+        _lblStatus.Bounds = new Rectangle(Dpi.S(330), Dpi.S(18),
+            Math.Max(Dpi.S(100), _bottomBar.Width - Dpi.S(346)), Dpi.S(24));
+
+        int pageH = panelH - Dpi.S(150);
+        _pageStd.Height = _pageFlk.Height = _pageGamma.Height = _pageMark.Height = pageH;
         foreach (Control c in _previewPanel.Controls)
-            if (c is Label) c.Top = _previewPanel.Height - 30;
+            if (c is Label) c.Top = _previewPanel.Height - Dpi.S(30);
     }
 
     // ================= 通用小部件 =================
 
     Label GroupLabel(string text, int x, int y) => new()
     {
-        Text = text, Left = x, Top = y, AutoSize = true,
+        Text = text, Left = Dpi.S(x), Top = Dpi.S(y), AutoSize = true,
         Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
     };
 
     Label ParamLabel(string text, int x, int y) => new()
     {
-        Text = text, Left = x, Top = y, AutoSize = true,
+        Text = text, Left = Dpi.S(x), Top = Dpi.S(y), AutoSize = true,
     };
 
     RoundedNumericHost Num(int x, int y, int w, decimal min, decimal max, decimal val)
     {
-        var n = new RoundedNumericHost { Left = x, Top = y, Width = w, Height = 30 };
+        var n = new RoundedNumericHost { Left = Dpi.S(x), Top = Dpi.S(y), Width = Dpi.S(w), Height = Dpi.S(30) };
         n.Minimum = min; n.Maximum = max; n.Value = val;
         n.ValueChanged += (_, _) => OnInputChanged();
         return n;
@@ -170,17 +228,17 @@ public class MainForm : Form
 
     void BuildTopBar()
     {
-        _topBar = new SmoothPanel { Left = 12, Top = 10, Width = 1210, Height = 56, Radius = 18 };
+        _topBar = new SmoothPanel { Left = Dpi.S(12), Top = Dpi.S(10), Width = Dpi.S(1210), Height = Dpi.S(56), Radius = 18 };
 
         _title = new Label
         {
             Text = "◈ Pattern Studio",
             Font = new Font("Microsoft YaHei UI", 13f, FontStyle.Bold),
-            AutoSize = true, Left = 20, Top = 13,
+            AutoSize = true, Left = Dpi.S(20), Top = Dpi.S(13),
         };
 
         // 页签/主题/退出：宿主自绘按钮（单绘制表面，无子控件黑边可能）
-        _topBtns = new PaintedButtonHost { Left = 235, Top = 8, Width = 940, Height = 40, Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top };
+        _topBtns = new PaintedButtonHost { Left = Dpi.S(235), Top = Dpi.S(8), Width = Dpi.S(940), Height = Dpi.S(40), Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top };
         _itPageStd = _topBtns.Add("标准图案", () => SwitchTo(0), tag: "std");
         _itPageFlk = _topBtns.Add("重载画面", () => SwitchTo(1), tag: "flk");
         _itPageGamma = _topBtns.Add("Gamma 调试", () => SwitchTo(2), tag: "gamma");
@@ -198,12 +256,12 @@ public class MainForm : Form
     void LayoutTopButtons()
     {
         int w = _topBtns.Width;
-        _itPageStd.Rect = new Rectangle(0, 3, 100, 34);
-        _itPageFlk.Rect = new Rectangle(106, 3, 96, 34);
-        _itPageGamma.Rect = new Rectangle(208, 3, 108, 34);
-        _itPageMark.Rect = new Rectangle(322, 3, 96, 34);
-        _itExit.Rect = new Rectangle(Math.Max(430, w - 70), 3, 70, 34);
-        _itTheme.Rect = new Rectangle(Math.Max(430, w - 70) - 142, 3, 130, 34);
+        _itPageStd.Rect = new Rectangle(0, Dpi.S(3), Dpi.S(100), Dpi.S(34));
+        _itPageFlk.Rect = new Rectangle(Dpi.S(106), Dpi.S(3), Dpi.S(96), Dpi.S(34));
+        _itPageGamma.Rect = new Rectangle(Dpi.S(208), Dpi.S(3), Dpi.S(108), Dpi.S(34));
+        _itPageMark.Rect = new Rectangle(Dpi.S(322), Dpi.S(3), Dpi.S(96), Dpi.S(34));
+        _itExit.Rect = new Rectangle(Math.Max(Dpi.S(430), w - Dpi.S(70)), Dpi.S(3), Dpi.S(70), Dpi.S(34));
+        _itTheme.Rect = new Rectangle(Math.Max(Dpi.S(430), w - Dpi.S(70)) - Dpi.S(142), Dpi.S(3), Dpi.S(130), Dpi.S(34));
         _topBtns.Invalidate();
     }
 
@@ -217,23 +275,23 @@ public class MainForm : Form
 
     void BuildLeftPanel()
     {
-        _leftPanel = new SmoothPanel { Left = 12, Top = 74, Width = 330, Height = 700, Radius = 18 };
+        _leftPanel = new SmoothPanel { Left = Dpi.S(12), Top = Dpi.S(74), Width = Dpi.S(330), Height = Dpi.S(700), Radius = 18 };
         Controls.Add(_leftPanel);
 
         // ---- 分辨率（两页共用） ----
         _leftPanel.Controls.Add(GroupLabel("分辨率 / Resolution Selection", 18, 12));
         _presetCombo = new ComboBox
         {
-            Left = 18, Top = 38, Width = 232, Height = 28,
+            Left = Dpi.S(18), Top = Dpi.S(38), Width = Dpi.S(232), Height = Dpi.S(28),
             DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
             Font = new Font("Microsoft YaHei UI", 9.5f),
         };
         _presetCombo.SelectedIndexChanged += (_, _) => OnPresetSelected();
-        _presetOps = new PaintedButtonHost { Left = 254, Top = 37, Width = 72, Height = 30 };
+        _presetOps = new PaintedButtonHost { Left = Dpi.S(254), Top = Dpi.S(37), Width = Dpi.S(72), Height = Dpi.S(30) };
         _itAddPreset = _presetOps.Add("＋", AddCustomPreset, outline: true, radius: 9);
         _itDelPreset = _presetOps.Add("－", RemoveCustomPreset, outline: true, radius: 9);
-        _itAddPreset.Rect = new Rectangle(0, 0, 34, 30);
-        _itDelPreset.Rect = new Rectangle(38, 0, 34, 30);
+        _itAddPreset.Rect = new Rectangle(0, 0, Dpi.S(34), Dpi.S(30));
+        _itDelPreset.Rect = new Rectangle(Dpi.S(38), 0, Dpi.S(34), Dpi.S(30));
         _presetOps.Invalidate();
 
         _numW = Num(126, 74, 110, 16, 16384, 320);
@@ -243,10 +301,10 @@ public class MainForm : Form
         _leftPanel.Controls.AddRange(new Control[] { _presetCombo, _presetOps, _numW, _numH });
 
         // ---- 页面容器（同一位置切换） ----
-        _pageStd = new SmoothPanel { Left = 0, Top = 150, Width = 330, Height = 550, Radius = 0, DrawBorder = false };
-        _pageFlk = new SmoothPanel { Left = 0, Top = 150, Width = 330, Height = 550, Radius = 0, DrawBorder = false };
-        _pageGamma = new SmoothPanel { Left = 0, Top = 150, Width = 330, Height = 550, Radius = 0, DrawBorder = false };
-        _pageMark = new SmoothPanel { Left = 0, Top = 150, Width = 330, Height = 550, Radius = 0, DrawBorder = false };
+        _pageStd = new SmoothPanel { Left = 0, Top = Dpi.S(150), Width = Dpi.S(330), Height = Dpi.S(550), Radius = 0, DrawBorder = false };
+        _pageFlk = new SmoothPanel { Left = 0, Top = Dpi.S(150), Width = Dpi.S(330), Height = Dpi.S(550), Radius = 0, DrawBorder = false };
+        _pageGamma = new SmoothPanel { Left = 0, Top = Dpi.S(150), Width = Dpi.S(330), Height = Dpi.S(550), Radius = 0, DrawBorder = false };
+        _pageMark = new SmoothPanel { Left = 0, Top = Dpi.S(150), Width = Dpi.S(330), Height = Dpi.S(550), Radius = 0, DrawBorder = false };
         _pageFlk.Visible = false;
         _pageGamma.Visible = false;
         _pageMark.Visible = false;
@@ -262,7 +320,7 @@ public class MainForm : Form
     {
         _pageStd.Controls.Add(GroupLabel("图案 / Pattern Selection", 18, 6));
         // 图案网格：宿主自绘（2 列，16+ 图案 = 9 行，行高 26 压缩以避免侵入参数区）
-        _patternGrid = new PaintedButtonHost { Left = 12, Top = 32, Width = 306, Height = 256 };
+        _patternGrid = new PaintedButtonHost { Left = Dpi.S(12), Top = Dpi.S(32), Width = Dpi.S(306), Height = Dpi.S(256) };
         foreach (var (k, name) in PatternList)
             _patternGrid.Add(name, () => SelectPattern(k), tag: k, outline: true);
         _patternGrid.LayoutFlow(2, 146, 26, 4, 2);
@@ -274,7 +332,7 @@ public class MainForm : Form
         {
             var c = new ComboBox
             {
-                Width = w, Height = 28,
+                Width = Dpi.S(w), Height = Dpi.S(28),
                 DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
                 Font = new Font("Microsoft YaHei UI", 9f),
             };
@@ -287,7 +345,7 @@ public class MainForm : Form
         void P(string key, string label, Control ctl)
         {
             var lb = ParamLabel(label, 18, 314);
-            ctl.Left = 92; ctl.Top = 310;
+            ctl.Left = Dpi.S(104); ctl.Top = Dpi.S(310);
             _paramMap[key] = (lb, ctl);
             _pageStd.Controls.Add(lb);
             _pageStd.Controls.Add(ctl);
@@ -352,7 +410,7 @@ public class MainForm : Form
         // ColorBar Scale：8 条色的排列顺序（客户可自行修改，字母 W/Y/C/G/M/R/B/K）
         _txtSeq = new TextBox
         {
-            Width = 212, Height = 26,
+            Width = Dpi.S(212), Height = Dpi.S(26),
             BorderStyle = BorderStyle.FixedSingle,
             Font = new Font("Consolas", 10f),
             MaxLength = 40,
@@ -364,7 +422,7 @@ public class MainForm : Form
         {
             Text = "按左→右填写 8 条色，字母：W 白 / Y 黄 / C 青 / G 绿 / M 品红 / R 红 / B 蓝 / K 黑\n"
                  + "可加空格或逗号分隔；不足 8 个自动循环补齐，多余字符自动忽略。",
-            Left = 18, Top = 380, Width = 300, Height = 42, AutoSize = false,
+            Left = Dpi.S(18), Top = Dpi.S(380), Width = Dpi.S(300), Height = Dpi.S(42), AutoSize = false,
             Font = new Font("Microsoft YaHei UI", 8f),
             Visible = false,
         };
@@ -403,29 +461,30 @@ public class MainForm : Form
 
         var keys = ParamsForKind(_current);
         int row = 0, col = 0;
+        int rowH = Dpi.S(30);
         foreach (var k in keys)
         {
             if (!_paramMap.TryGetValue(k, out var unit)) continue;
             bool fullRow = k == "seq";                       // 色序输入独占整行
             if (fullRow && col != 0) { row++; col = 0; }
-            int y = 314 + row * 30;
+            int y = Dpi.S(314) + row * rowH;
             unit.lbl.Visible = true;
             unit.ctl.Visible = true;
             if (fullRow)
             {
-                unit.lbl.Left = 18;
-                unit.lbl.Top = y + 6;
-                unit.ctl.Left = 92;
+                unit.lbl.Left = Dpi.S(18);
+                unit.lbl.Top = y + Dpi.S(6);
+                unit.ctl.Left = Dpi.S(104);
                 unit.ctl.Top = y;
-                unit.ctl.Width = 220;
+                unit.ctl.Width = Dpi.S(220);
                 row++;
                 col = 0;
             }
             else
             {
-                unit.lbl.Left = col == 0 ? 18 : 172;
-                unit.lbl.Top = y + 6;
-                unit.ctl.Left = col == 0 ? 92 : 242;
+                unit.lbl.Left = col == 0 ? Dpi.S(18) : Dpi.S(178);
+                unit.lbl.Top = y + Dpi.S(6);
+                unit.ctl.Left = col == 0 ? Dpi.S(104) : Dpi.S(248);
                 unit.ctl.Top = y;
                 col++;
                 if (col == 2) { col = 0; row++; }
@@ -449,7 +508,7 @@ public class MainForm : Form
         var lblPeriod = ParamLabel("子像素列 × 像素行", 200, 10);
         _pageFlk.Controls.Add(lblPeriod);
 
-        _editor = new CellGridEditor { Left = 18, Top = 36, Width = 294, Height = 176, Radius = 12 };
+        _editor = new CellGridEditor { Left = Dpi.S(18), Top = Dpi.S(36), Width = Dpi.S(294), Height = Dpi.S(176), Radius = 12 };
         _editor.Changed += () =>
         {
             if (!_presetLock)
@@ -461,14 +520,14 @@ public class MainForm : Form
         // 当前画面技术说明（按《对于重载画面的理解》的术语）：加高显示区，保证长句完整显示
         _lblArrDesc = new Label
         {
-            Left = 20, Top = 214, Width = 290, Height = 58, AutoEllipsis = false,
+            Left = Dpi.S(20), Top = Dpi.S(214), Width = Dpi.S(290), Height = Dpi.S(58), AutoEllipsis = false,
             Font = new Font("Microsoft YaHei UI", 8.5f),
         };
         _pageFlk.Controls.Add(_lblArrDesc);
 
         _pageFlk.Controls.Add(GroupLabel("排列预设 / Arrangement", 18, 280));
         // 预设网格：宿主自绘（3 列 × 96x30）
-        _arrGrid = new PaintedButtonHost { Left = 12, Top = 304, Width = 306, Height = 104 };
+        _arrGrid = new PaintedButtonHost { Left = Dpi.S(12), Top = Dpi.S(304), Width = Dpi.S(306), Height = Dpi.S(104) };
         foreach (var pr in ArrPresets.All)
             _arrGrid.Add(pr.Name, () => ApplyArrangement(pr), tag: pr, outline: true);
         _arrGrid.LayoutFlow(3, 96, 30, 4, 4);
@@ -478,7 +537,7 @@ public class MainForm : Form
         _numBright = Num(146, 448, 112, 0, 255, 127);
         _pageFlk.Controls.Add(ParamLabel("暗子像素灰度", 24, 422));
         _pageFlk.Controls.Add(ParamLabel("亮子像素灰度", 24, 454));
-        _chkBgrFlk = new CheckBox { Text = "BGR 反转", Left = 20, Top = 480, AutoSize = true };
+        _chkBgrFlk = new CheckBox { Text = "BGR 反转", Left = Dpi.S(20), Top = Dpi.S(480), AutoSize = true };
         _chkBgrFlk.CheckedChanged += (_, _) => Generate();
         _pageFlk.Controls.Add(_chkBgrFlk);
         _pageFlk.Controls.AddRange(new Control[] { _numFlip, _numBright });
@@ -491,7 +550,7 @@ public class MainForm : Form
     {
         // ---- 区块一：灰阶调试画面（0-255 连续灰阶 + 中轴刻度，规则同 grayscale_chart.py） ----
         _pageGamma.Controls.Add(GroupLabel("灰阶调试画面 / Gamma Ramp", 18, 6));
-        _gammaGrid = new PaintedButtonHost { Left = 12, Top = 32, Width = 306, Height = 72 };
+        _gammaGrid = new PaintedButtonHost { Left = Dpi.S(12), Top = Dpi.S(32), Width = Dpi.S(306), Height = Dpi.S(72) };
         _gammaGrid.Add("横向灰阶 0-255", () => SelectGamma(PatKind.GammaRampH), tag: PatKind.GammaRampH, outline: true);
         _gammaGrid.Add("竖向灰阶 0-255", () => SelectGamma(PatKind.GammaRampV), tag: PatKind.GammaRampV, outline: true);
         _gammaGrid.Add("保存横+竖两张", SaveGammaBoth, outline: true);
@@ -502,13 +561,13 @@ public class MainForm : Form
         {
             Text = "· 每阶 1 小刻度、每 4 阶 1 大刻度并标数字；<512px 省略小刻度\n"
                  + "· 「保存横+竖两张」输出 灰阶_横向/竖向_0-255_宽x高.bmp",
-            Left = 18, Top = 112, Width = 300, Height = 40, AutoSize = false,
+            Left = Dpi.S(18), Top = Dpi.S(112), Width = Dpi.S(300), Height = Dpi.S(40), AutoSize = false,
             Font = new Font("Microsoft YaHei UI", 8f),
         });
 
         // ---- 区块二：一键固定灰阶（每条目一张纯色画面，与上方调试画面错开） ----
         _pageGamma.Controls.Add(GroupLabel("一键固定灰阶 / Fixed Gray", 18, 162));
-        _fxGrid = new PaintedButtonHost { Left = 12, Top = 188, Width = 306, Height = 36 };
+        _fxGrid = new PaintedButtonHost { Left = Dpi.S(12), Top = Dpi.S(188), Width = Dpi.S(306), Height = Dpi.S(36) };
         _fxGrid.Add("一键生成", SelectFixedGray, tag: "gen", outline: true);
         _fxGrid.Add("一键保存", SaveFixedGrayFolder, tag: "save", outline: true);
         _fxGrid.LayoutFlow(2, 146, 32, 4, 4);
@@ -517,11 +576,11 @@ public class MainForm : Form
         var tip = new Label
         {
             Text = "格式: W255,R232,R137,G123,B186（字母+灰阶，逗号分隔）",
-            Left = 18, Top = 232, Width = 300, Height = 18, AutoSize = false,
+            Left = Dpi.S(18), Top = Dpi.S(232), Width = Dpi.S(300), Height = Dpi.S(18), AutoSize = false,
             Font = new Font("Microsoft YaHei UI", 8f),
         };
         _pageGamma.Controls.Add(tip);
-        _txtFixedGray = new TextBox { Left = 18, Top = 252, Width = 288, Text = "W255,W232,R232,R137,G123,G219,B186,B192" };
+        _txtFixedGray = new TextBox { Left = Dpi.S(18), Top = Dpi.S(252), Width = Dpi.S(288), Text = "W255,W232,R232,R137,G123,G219,B186,B192" };
         _txtFixedGray.TextChanged += (_, _) => { if (_fixedGray) Generate(); };
         _pageGamma.Controls.Add(_txtFixedGray);
         _pageGamma.Controls.Add(new Label
@@ -530,7 +589,7 @@ public class MainForm : Form
                  + "· 暗画面白字 / 亮画面黑字（亮度 127 分界）\n"
                  + "· 预览按条目数自动排成 2x2 / 3x3 / 4x4 阵列\n"
                  + "· 一键保存文件名: 条目_宽x高.bmp（如 G127_1268x360.bmp）",
-            Left = 18, Top = 284, Width = 300, Height = 76, AutoSize = false,
+            Left = Dpi.S(18), Top = Dpi.S(284), Width = Dpi.S(300), Height = Dpi.S(76), AutoSize = false,
             Font = new Font("Microsoft YaHei UI", 8f),
         });
     }
@@ -542,19 +601,19 @@ public class MainForm : Form
 
         // 底色与字色同一行：直接点击色块弹颜色对话框，无右侧输入框
         _pageMark.Controls.Add(ParamLabel("底色", 18, 40));
-        _swMarkBg = new ColorSwatch { Value = Color.White, Left = 54, Top = 33, Width = 110 };
+        _swMarkBg = new ColorSwatch { Value = Color.White, Left = Dpi.S(54), Top = Dpi.S(33), Width = Dpi.S(110) };
         _swMarkBg.ColorPicked += () => { ClearMarkPreset(); Generate(); };
         _pageMark.Controls.Add(_swMarkBg);
 
         _pageMark.Controls.Add(ParamLabel("字色", 176, 40));
-        _swMarkFg = new ColorSwatch { Value = Color.Black, Left = 212, Top = 33, Width = 106 };
+        _swMarkFg = new ColorSwatch { Value = Color.Black, Left = Dpi.S(212), Top = Dpi.S(33), Width = Dpi.S(106) };
         _swMarkFg.ColorPicked += () => { ClearMarkPreset(); Generate(); };
         _pageMark.Controls.Add(_swMarkFg);
 
         _pageMark.Controls.Add(ParamLabel("字符", 18, 75));
         _txtMarkText = new TextBox
         {
-            Left = 62, Top = 68, Width = 242, Height = 28, Text = "A",
+            Left = Dpi.S(62), Top = Dpi.S(68), Width = Dpi.S(242), Height = Dpi.S(28), Text = "A",
             Font = new Font("Microsoft YaHei UI", 10f),
         };
         _txtMarkText.TextChanged += (_, _) => { if (!_presetLock) ClearMarkPreset(); Generate(); };
@@ -564,13 +623,13 @@ public class MainForm : Form
         _pageMark.Controls.Add(ParamLabel("字号", 18, 110));
         _tbMarkSize = new TrackBar
         {
-            Left = 62, Top = 102, Width = 196, Height = 28,
+            Left = Dpi.S(62), Top = Dpi.S(102), Width = Dpi.S(196), Height = Dpi.S(28),
             Maximum = 90, Minimum = 10, Value = (int)Math.Round(MarkImageGen.DefaultSizeRatio * 100),
             TickFrequency = 10, LargeChange = 10, SmallChange = 1,
         };
         _lblMarkSize = new Label
         {
-            Left = 264, Top = 110, Width = 44, Height = 20, AutoSize = false,
+            Left = Dpi.S(264), Top = Dpi.S(110), Width = Dpi.S(44), Height = Dpi.S(20), AutoSize = false,
             TextAlign = ContentAlignment.MiddleRight,
             Font = new Font("Consolas", 9f),
         };
@@ -585,7 +644,7 @@ public class MainForm : Form
 
         // 预设标识图片：OK 安全色 / NG 警告色
         _pageMark.Controls.Add(GroupLabel("预设 / Presets", 18, 140));
-        _markPresetGrid = new PaintedButtonHost { Left = 12, Top = 162, Width = 306, Height = 96 };
+        _markPresetGrid = new PaintedButtonHost { Left = Dpi.S(12), Top = Dpi.S(162), Width = Dpi.S(306), Height = Dpi.S(96) };
         foreach (var pr in MarkPresets)
             _markPresetGrid.Add(pr.Name, () => ApplyMarkPreset(pr.Name), tag: pr.Name, outline: true);
         _markPresetGrid.LayoutFlow(2, 146, 28, 4, 4);
@@ -595,7 +654,7 @@ public class MainForm : Form
         // 3×3 位置选择（默认仅左上角）
         _pageMark.Controls.Add(GroupLabel("九宫格位置 / 3×3", 18, 266));
         string[] posNames = { "左上", "中上", "右上", "左中", "中心", "右中", "左下", "中下", "右下" };
-        _markGrid = new PaintedButtonHost { Left = 12, Top = 288, Width = 306, Height = 138 };
+        _markGrid = new PaintedButtonHost { Left = Dpi.S(12), Top = Dpi.S(288), Width = Dpi.S(306), Height = Dpi.S(138) };
         for (int i = 0; i < 9; i++)
         {
             int idx = i;
@@ -610,13 +669,13 @@ public class MainForm : Form
         _pageMark.Controls.Add(_markGrid);
         ApplyMarkGrid();
 
-        _markOps = new PaintedButtonHost { Left = 12, Top = 434, Width = 306, Height = 34 };
+        _markOps = new PaintedButtonHost { Left = Dpi.S(12), Top = Dpi.S(434), Width = Dpi.S(306), Height = Dpi.S(34) };
         _markOps.Add("全选", () => { SetMarkCells(true); Generate(); }, outline: true, radius: 9);
         _markOps.Add("清空", () => { SetMarkCells(false); Generate(); }, outline: true, radius: 9);
         _markOps.Add("生成标识图片", Generate, radius: 9);
-        _markOps.Items[0].Rect = new Rectangle(0, 0, 68, 32);
-        _markOps.Items[1].Rect = new Rectangle(76, 0, 68, 32);
-        _markOps.Items[2].Rect = new Rectangle(152, 0, 152, 32);
+        _markOps.Items[0].Rect = new Rectangle(0, 0, Dpi.S(68), Dpi.S(32));
+        _markOps.Items[1].Rect = new Rectangle(Dpi.S(76), 0, Dpi.S(68), Dpi.S(32));
+        _markOps.Items[2].Rect = new Rectangle(Dpi.S(152), 0, Dpi.S(152), Dpi.S(32));
         _pageMark.Controls.Add(_markOps);
         _markOps.Invalidate();
 
@@ -624,7 +683,7 @@ public class MainForm : Form
         {
             Text = "· 点击色块选底色/字色；位置默认仅左上角\n"
                  + "· 字号下限 10%，上限自动限制为整屏完整显示",
-            Left = 18, Top = 474, Width = 300, Height = 34, AutoSize = false,
+            Left = Dpi.S(18), Top = Dpi.S(474), Width = Dpi.S(300), Height = Dpi.S(34), AutoSize = false,
             Font = new Font("Microsoft YaHei UI", 8f),
         });
     }
@@ -801,17 +860,17 @@ public class MainForm : Form
     {
         _bottomBar = new SmoothPanel
         {
-            Left = 12, Top = 782, Width = 1210, Height = 56, Radius = 16,
+            Left = Dpi.S(12), Top = Dpi.S(782), Width = Dpi.S(1210), Height = Dpi.S(56), Radius = 16,
         };
-        _bottomBtns = new PaintedButtonHost { Left = 16, Top = 11, Width = 294, Height = 34 };
+        _bottomBtns = new PaintedButtonHost { Left = Dpi.S(16), Top = Dpi.S(11), Width = Dpi.S(294), Height = Dpi.S(34) };
         _itGenerate = _bottomBtns.Add("生成图案  Generate", () => Generate());
         _itSave = _bottomBtns.Add("保存 BMP", () => SaveBmp(), outline: true);
-        _itGenerate.Rect = new Rectangle(0, 0, 175, 34);
-        _itSave.Rect = new Rectangle(184, 0, 110, 34);
+        _itGenerate.Rect = new Rectangle(0, 0, Dpi.S(175), Dpi.S(34));
+        _itSave.Rect = new Rectangle(Dpi.S(184), 0, Dpi.S(110), Dpi.S(34));
         _bottomBtns.Invalidate();
         _lblStatus = new Label
         {
-            Left = 330, Top = 18, Width = 760, Height = 24, AutoEllipsis = true,
+            Left = Dpi.S(330), Top = Dpi.S(18), Width = Dpi.S(760), Height = Dpi.S(24), AutoEllipsis = true,
             Anchor = AnchorStyles.Left | AnchorStyles.Right,
         };
         _bottomBar.Controls.AddRange(new Control[] { _bottomBtns, _lblStatus });
@@ -822,7 +881,7 @@ public class MainForm : Form
     {
         _previewPanel = new SmoothPanel
         {
-            Left = 354, Top = 74, Width = 868, Height = 700, Radius = 18, DrawBorder = false,
+            Left = Dpi.S(354), Top = Dpi.S(74), Width = Dpi.S(868), Height = Dpi.S(700), Radius = 18, DrawBorder = false,
         };
         _previewPanel.Paint += PreviewPaint;
         Controls.Add(_previewPanel);
@@ -830,11 +889,11 @@ public class MainForm : Form
         var note = _lblFileName = new Label
         {
             Text = "",
-            AutoSize = true, Left = 16,
+            AutoSize = true, Left = Dpi.S(16),
         };
         _previewPanel.Controls.Add(note);
-        _previewPanel.Resize += (_, _) => note.Top = _previewPanel.Height - 30;
-        note.Top = _previewPanel.Height - 30;
+        _previewPanel.Resize += (_, _) => note.Top = _previewPanel.Height - Dpi.S(30);
+        note.Top = _previewPanel.Height - Dpi.S(30);
     }
 
     // ================= 主题 =================
@@ -1300,7 +1359,8 @@ public class MainForm : Form
     }
 
     Rectangle PreviewAreaRect() =>
-        new(12, 12, Math.Max(120, _previewPanel.Width - 24), Math.Max(90, _previewPanel.Height - 52));
+        new(Dpi.S(12), Dpi.S(12), Math.Max(Dpi.S(120), _previewPanel.Width - Dpi.S(24)),
+            Math.Max(Dpi.S(90), _previewPanel.Height - Dpi.S(52)));
 
     void PreviewPaint(object sender, PaintEventArgs e)
     {

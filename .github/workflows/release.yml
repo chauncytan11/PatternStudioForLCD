@@ -45,14 +45,15 @@ jobs:
           }
           Get-ChildItem release | Select-Object Name, Length
 
-      - name: Publish GitHub Release v1.0.0
+      - name: Publish GitHub Release v1.1.0
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          $notes = "由 GitHub Actions 从源码自动构建：.NET 8 与 .NET Framework 4.5 两个预编译单文件 exe。AI 编写，详见 README 中的免责协议与 MIT 开源协议。"
-          if (gh release view v1.0.0 2>$null) {
-            gh release upload v1.0.0 release/* --clobber
+          $notesFile = "docs/RELEASE_NOTES_v1.1.0.md"
+          if (gh release view v1.1.0 2>$null) {
+            gh release upload v1.1.0 release/* --clobber
+            gh release edit v1.1.0 --notes-file $notesFile
           } else {
-            gh release create v1.0.0 release/* --title "Pattern Studio v1.0.0" --notes $notes
+            gh release create v1.1.0 release/* --title "Pattern Studio v1.1.0" --notes-file $notesFile
           }

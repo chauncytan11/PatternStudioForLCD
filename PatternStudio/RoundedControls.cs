@@ -9,6 +9,7 @@ static class Rounded
 {
     public static GraphicsPath Path(RectangleF r, int radius)
     {
+        radius = Dpi.S(radius);
         var p = new GraphicsPath();
         if (radius <= 0 || r.Width <= 0 || r.Height <= 0)
         {
@@ -105,7 +106,7 @@ class RoundedButton : Button
         // 仅描边式按钮画边框（浅色 Border），实心按钮不描边——
         // 深色描边在圆角抗锯齿处会与浅背景混出"黑边"，悬停变色时尤其明显
         if (Outline)
-            using (var pen = new Pen(Theme.Border, 1f)) g.DrawPath(pen, path);
+            using (var pen = new Pen(Theme.Border, Dpi.SF(1f))) g.DrawPath(pen, path);
 
         Color fore = Selected || !Outline ? Color.White : Theme.TextMain;
         TextRenderer.DrawText(g, Text, Font, ClientRectangle, fore,
@@ -141,7 +142,7 @@ class SmoothPanel : Control
         using var path = Rounded.Path(rf, Radius);
         using (var b = new SolidBrush(BackColor)) g.FillPath(b, path);
         if (DrawBorder)
-            using (var pen = new Pen(Theme.Border, 1f)) g.DrawPath(pen, path);
+            using (var pen = new Pen(Theme.Border, Dpi.SF(1f))) g.DrawPath(pen, path);
         // 必须调用基类以触发 Paint 事件（预览绘制依赖它）
         base.OnPaint(e);
     }
@@ -158,7 +159,7 @@ class ColorSwatch : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         Cursor = Cursors.Hand;
-        Width = 70; Height = 26;
+        Width = Dpi.S(70); Height = Dpi.S(26);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -171,13 +172,13 @@ class ColorSwatch : Control
         var rf = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
         using var path = Rounded.Path(rf, 9);
         using (var b = new SolidBrush(Value)) g.FillPath(b, path);
-        using (var pen = new Pen(Theme.Border, 1f)) g.DrawPath(pen, path);
+        using (var pen = new Pen(Theme.Border, Dpi.SF(1f))) g.DrawPath(pen, path);
         // 左侧深/浅自适应叠加一个勾选提示色块，便于辨认当前色
         using var font = new Font("Microsoft YaHei UI", 8.5f);
         string hex = $"#{Value.R:X2}{Value.G:X2}{Value.B:X2}";
         var lum = (Value.R * 299 + Value.G * 587 + Value.B * 114) / 1000;
         using var tb = new SolidBrush(lum > 140 ? Color.FromArgb(60, 60, 60) : Color.White);
-        g.DrawString(hex, font, tb, 8, (Height - 14) / 2f);
+        g.DrawString(hex, font, tb, Dpi.SF(8), (Height - Dpi.SF(14)) / 2f);
     }
 
     protected override void OnClick(EventArgs e)
@@ -207,11 +208,18 @@ class RoundedNumericHost : SmoothPanel
             BorderStyle = BorderStyle.None,
             Font = new Font("Microsoft YaHei UI", 9.5f),
             TextAlign = HorizontalAlignment.Center,
-            Left = 8, Top = 6, Height = 19,
         };
         Controls.Add(Inner);
-        Resize += (_, _) => Inner.Width = Width - 16;
-        Inner.Width = Width - 16;
+        Resize += (_, _) => LayoutInner();
+        LayoutInner();
+    }
+
+    void LayoutInner()
+    {
+        Inner.Width = Math.Max(1, Width - Dpi.S(16));
+        Inner.Height = Math.Max(Dpi.S(19), Inner.GetPreferredSize(Size.Empty).Height);
+        Inner.Left = (Width - Inner.Width) / 2;
+        Inner.Top = Math.Max(0, (Height - Inner.Height) / 2);
     }
 
     public decimal Value { get => Inner.Value; set => Inner.Value = value; }
@@ -281,8 +289,8 @@ class CellGridEditor : SmoothPanel
 
     float CellPx()
     {
-        int inner = Math.Min(Width - 20, Height - 20);
-        return Math.Max(6f, Math.Min(inner / (float)_period, 24f));
+        int inner = Math.Min(Width - Dpi.S(20), Height - Dpi.S(20));
+        return Math.Max(Dpi.SF(6), Math.Min(inner / (float)_period, Dpi.SF(24)));
     }
 
     /// <summary>第 x 列子像素的颜色（0=R 红,1=G 绿,2=B 蓝；BGR 时 R/B 互换）。</summary>
@@ -321,7 +329,7 @@ class CellGridEditor : SmoothPanel
                 }
         }
         // 细网格线；仅横向每 3 列画一条像素边界粗线（纵向每格本身即 1 像素行，不分组）
-        using (var thin = new Pen(Theme.Border, 1f))
+        using (var thin = new Pen(Theme.Border, Dpi.SF(1f)))
         {
             for (int i = 0; i <= _period; i++)
             {
@@ -331,7 +339,7 @@ class CellGridEditor : SmoothPanel
             for (int i = 1; i < _period; i++)
                 g.DrawLine(thin, ox, oy + i * c, ox + gw, oy + i * c);
         }
-        using (var pixel = new Pen(Theme.TextSub, 2f))
+        using (var pixel = new Pen(Theme.TextSub, Dpi.SF(2f)))
         {
             for (int i = 0; i <= _period; i += 3)
             {
@@ -339,7 +347,7 @@ class CellGridEditor : SmoothPanel
                 g.DrawLine(pixel, px, oy, px, oy + gw);
             }
         }
-        using var outer = new Pen(Theme.TextSub, 1f);
+        using var outer = new Pen(Theme.TextSub, Dpi.SF(1f));
         g.DrawRectangle(outer, ox, oy, gw, gw);
     }
 

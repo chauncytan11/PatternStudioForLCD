@@ -54,10 +54,11 @@ class PaintedButtonHost : Control
     /// <summary>按 Flow 布局排布（每行 columns 个，尺寸 cellW x cellH）。</summary>
     public void LayoutFlow(int columns, int cellW, int cellH, int gapX, int gapY)
     {
+        int w = Dpi.S(cellW), h = Dpi.S(cellH), gx = Dpi.S(gapX), gy = Dpi.S(gapY), pad = Dpi.S(2);
         for (int i = 0; i < Items.Count; i++)
         {
             int col = i % columns, row = i / columns;
-            Items[i].Rect = new Rectangle(2 + col * (cellW + gapX), 2 + row * (cellH + gapY), cellW, cellH);
+            Items[i].Rect = new Rectangle(pad + col * (w + gx), pad + row * (h + gy), w, h);
         }
         Invalidate();
     }
@@ -130,7 +131,7 @@ class PaintedButtonHost : Control
 
             using (var b = new SolidBrush(fill)) g.FillPath(b, path);
             if (it.Outline)
-                using (var pen = new Pen(Theme.Border, 1f)) g.DrawPath(pen, path);
+                using (var pen = new Pen(Theme.Border, Dpi.SF(1f))) g.DrawPath(pen, path);
 
             Color fore = it.Selected || !it.Outline ? Color.White : Theme.TextMain;
             TextRenderer.DrawText(g, it.Text, Font, it.Rect, fore,

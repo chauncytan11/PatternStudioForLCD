@@ -18,7 +18,7 @@
     <Authors>ChauncyTan</Authors>
     <Copyright>© 2026 ChauncyTan. All rights reserved.</Copyright>
     <Description>显示模组测试图案生成工具（.NET Framework 4.5 兼容版）</Description>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
